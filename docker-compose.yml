@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: jh7_ftth
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: jh7password123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+
+  backend:
+    build: ./backend
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: "postgresql://postgres:jh7password123@db:5432/jh7_ftth?schema=public"
+      JWT_SECRET: "jh7-super-secret-key-2024-ftth-oruro"
+      PORT: 3001
+    depends_on:
+      db:
+        condition: service_started
+    volumes:
+      - ./backend/uploads:/app/uploads
+
+  frontend:
+    build: ./frontend
+    container_name: jh7srl-frontend
+    # Solo construye el dist, no levanta dev server
+    command: sh -c "npm run build"
+    volumes:
+      - ./frontend:/app
+    depends_on:
+      backend:
+        condition: service_started
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+    volumes:
+      # Usa el nginx.conf centralizado en la raíz
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      # Sirve el dist generado por el frontend
+      - ./frontend/dist:/usr/share/nginx/html
+      # Sirve los uploads del backend
+      - ./backend/uploads:/app/uploads
+    depends_on:
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_started
+
+volumes:
+  postgres_data:
